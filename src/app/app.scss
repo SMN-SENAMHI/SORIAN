@@ -1133,3 +1133,13 @@ input[type="number"] {
  .navigation button,.navigation button.projection-button { height:36px; }
  .mobile-enso { bottom:94px; }
 }
+
+/* FASE 10: evitar recomposición continua sobre WebGL. */
+.panel, .bottom-dock .legend, .forecast-dock {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.panel .enso-launch-button::before {
+  animation: none;
+  background-position: 50% 50%;
+}

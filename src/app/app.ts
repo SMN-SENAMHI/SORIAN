@@ -129,6 +129,9 @@ export class App implements AfterViewInit, OnDestroy {
     }
   }
   private observer!: ResizeObserver;
+  private resizeFrame = 0;
+  private renderWidth = 0;
+  private renderHeight = 0;
 
   private borders: number[][][] = [];
 
@@ -621,10 +624,9 @@ export class App implements AfterViewInit, OnDestroy {
       Math.min(window.devicePixelRatio, this.mobileDevice ? 1.25 : 2)
     );
 
-    this.renderer.setSize(
-      container.clientWidth,
-      container.clientHeight
-    );
+    this.renderWidth = Math.max(1, container.clientWidth);
+    this.renderHeight = Math.max(1, container.clientHeight);
+    this.renderer.setSize(this.renderWidth, this.renderHeight);
 
     this.renderer.domElement.style.display = 'block';
 
@@ -659,7 +661,13 @@ export class App implements AfterViewInit, OnDestroy {
     this.updateWindProjection();
 
     this.observer = new ResizeObserver(
-      () => this.resize()
+      () => {
+        if (this.destroyed || this.resizeFrame) return;
+        this.resizeFrame = requestAnimationFrame(() => {
+          this.resizeFrame = 0;
+          if (!this.destroyed) this.resize();
+        });
+      }
     );
 
     this.observer.observe(container);
@@ -1150,7 +1158,10 @@ export class App implements AfterViewInit, OnDestroy {
 
         color: '#ffffff',
         transparent: true,
-        depthWrite: false
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
 
       })
 
@@ -2661,6 +2672,10 @@ export class App implements AfterViewInit, OnDestroy {
 
     if (!width || !height) return;
 
+    if (width === this.renderWidth && height === this.renderHeight) return;
+    this.renderWidth = width;
+    this.renderHeight = height;
+
     // Preserve regional zoom and pan; refit only the global 2D view.
     const oldGlobalDistance = this.flatGlobalDistance();
     const wasGlobal = this.mode() === '2D' &&
@@ -2781,6 +2796,7 @@ export class App implements AfterViewInit, OnDestroy {
     this.stopPlay();
 
     cancelAnimationFrame(this.frame);
+    cancelAnimationFrame(this.resizeFrame);
 
     this.observer?.disconnect();
 
