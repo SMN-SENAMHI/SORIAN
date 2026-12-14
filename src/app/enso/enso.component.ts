@@ -137,7 +137,7 @@ export class EnsoComponent
     );
   });
 
-  multimodelLabel = computed(() => this.multimodelMode() === 'total'
+  multimodelLabel = computed(() => this.chartView() === 'plume' ? 'Prono. mediana' : this.multimodelMode() === 'total'
     ? 'Promedio total' : 'Promedio seleccionado');
 
   changeMultimodelMode(mode: 'total' | 'selected'): void {
@@ -572,10 +572,11 @@ export class EnsoComponent
       ...sourceManifest.chartConfig, historicalFraction: 0.35, forecastFraction: 0.65
     }} : sourceManifest;
 
+    const plumePoints = isPlume ? calculatePlume(data.regions[statistics.id], manifest.forecastDates, new Set(this.selectedModels())) : [];
     const config = manifest.chartConfig;
     const plume = this.chartView() === 'plume';
-    const observedColor = plume ? '#064b78' : config.observedColor;
-    const averageColor = plume ? '#850d37' : config.multimodelColor;
+    const observedColor = plume ? '#084582' : config.observedColor;
+    const averageColor = plume ? '#b00000' : config.multimodelColor;
 
     const availableWidth = container.clientWidth;
 
@@ -597,11 +598,11 @@ export class EnsoComponent
 
     const margin = {
 
-      top: 40,
+      top: isPlume ? 48 : 40,
 
       right: 25,
 
-      bottom: 76,
+      bottom: isPlume ? 82 : 76,
 
       left: 68
 
@@ -684,8 +685,8 @@ export class EnsoComponent
     const y = d3.scaleLinear()
 
       .domain([
-        plume ? -3 : statistics.yMin,
-        plume ? 6 : statistics.yMax
+        plume ? Math.min(-3, Math.floor(d3.min([...plumePoints.map(p => p.p05 ?? 0), ...statistics.observations.map(p => p.value ?? 0)]) ?? -3)) : statistics.yMin,
+        plume ? Math.max(3, Math.ceil(d3.max([...plumePoints.map(p => p.p95 ?? 0), ...statistics.observations.map(p => p.value ?? 0)]) ?? 3)) : statistics.yMax
       ])
 
       .range([plotHeight, 0]);
@@ -695,9 +696,10 @@ export class EnsoComponent
     // TITULO DE LA REGION
     // --------------------------------------------------------
 
+    if (plume) svg.append('rect').attr('x', margin.left).attr('y', 4).attr('width', 148).attr('height', 34).attr('rx', 6).attr('fill', '#073574');
     svg.append('text')
 
-      .attr('x', margin.left)
+      .attr('x', margin.left + (plume ? 12 : 0))
 
       .attr('y', 24)
 
@@ -705,7 +707,7 @@ export class EnsoComponent
 
       .attr('font-weight', 700)
 
-      .attr('fill', '#172b40')
+      .attr('fill', plume ? '#ffffff' : '#172b40')
 
       .text(statistics.name);
 
@@ -718,9 +720,9 @@ export class EnsoComponent
 
       .attr('text-anchor', 'end')
 
-      .attr('font-size', 11)
-
-      .attr('fill', '#526477')
+      .attr('font-size', plume ? 15 : 11)
+      .attr('font-weight', plume ? 700 : 400)
+      .attr('fill', '#222222')
 
       .text(`CI: ${this.initializationLabel()}`);
 
@@ -779,9 +781,7 @@ export class EnsoComponent
     const tickStep = span > 12 ? 2 : 1;
 
     const ticks = plume
-      ? (statistics.id === 'N12'
-        ? [-3, -1.3, -1.1, -0.7, 0, 0.5, 1.3, 2.1, 3.5, 6]
-        : [-3, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 6])
+      ? d3.range(y.domain()[0], y.domain()[1] + 0.001, y.domain()[1] - y.domain()[0] > 8 ? 1 : 0.5)
       : d3.range(
       Math.ceil(statistics.yMin / tickStep) * tickStep,
       statistics.yMax + 0.0001, tickStep
@@ -891,7 +891,7 @@ export class EnsoComponent
 
       .attr('y2', y(0))
 
-      .attr('stroke', '#444444')
+      .attr('stroke', plume ? '#c00000' : '#444444')
 
       .attr('stroke-width', 1)
 
@@ -1113,12 +1113,12 @@ export class EnsoComponent
         new Set(this.selectedModels())).map((point, index) => ({
           ...point, x: x(forecastPosition(index, manifest))
         }));
-      type BandKey = 'min' | 'p10' | 'p25' | 'p75' | 'p90' | 'max';
+      type BandKey = 'p05' | 'p10' | 'p25' | 'p75' | 'p90' | 'p95';
       type Point = EnsoPlumePoint & { x: number };
       const bands: {lo: BandKey; hi: BandKey; color: string}[] = [
-        {lo: 'min', hi: 'max', color: '#eddee1'},
-        {lo: 'p10', hi: 'p90', color: '#dcb7c0'},
-        {lo: 'p25', hi: 'p75', color: '#b87587'}
+        {lo: 'p05', hi: 'p95', color: '#f9d5e2'},
+        {lo: 'p10', hi: 'p90', color: '#efa4bf'},
+        {lo: 'p25', hi: 'p75', color: '#ce658e'}
       ];
       for (const band of bands) {
         const area = d3.area<Point>().defined(p => p[band.lo] !== null && p[band.hi] !== null)
@@ -1128,15 +1128,15 @@ export class EnsoComponent
       const last = statistics.observations.map((o,i)=>({...o,i})).filter(o=>o.value !== null).pop();
       const first = points[0];
       if (last && last.i === manifest.historicalDates.length - 1 && first && this.showObserved()) {
-        for (const key of ['min','p10','p25','mean','p75','p90','max'] as const) {
+        for (const key of ['p05','p10','p25','median','p75','p90','p95'] as const) {
           const value = first[key];
           if (value === null) continue;
           dataLayer.append('line').attr('x1',x(historicalPosition(last.i,manifest))).attr('y1',y(last.value!))
-            .attr('x2',first.x).attr('y2',y(value)).attr('stroke','#850d37').attr('stroke-opacity',0.55)
+            .attr('x2',first.x).attr('y2',y(value)).attr('stroke','#b00000').attr('stroke-opacity',0.55)
             .attr('stroke-dasharray','4,4').attr('pointer-events','none');
         }
       }
-      const labels: Record<BandKey, string> = {min:'Mínimo', max:'Máximo', p10:'P10', p25:'P25', p75:'P75', p90:'P90'};
+      const labels: Record<BandKey, string> = {p05:'P5', p95:'P95', p10:'P10', p25:'P25', p75:'P75', p90:'P90'};
       for (const key of Object.keys(labels) as BandKey[]) {
         const line = d3.line<Point>().defined(p => p[key] !== null).x(p => p.x).y(p => y(p[key]!));
         dataLayer.append('path').datum(points).attr('d', line).attr('fill','none').attr('stroke','#865568').attr('stroke-opacity',0.25).attr('stroke-width',0.6);
@@ -1227,7 +1227,7 @@ export class EnsoComponent
 
       const multimodel =
 
-        statistics.multimodel.map((item, index) => ({
+        (plume ? plumePoints.map(p => ({...p, mean: p.median})) : statistics.multimodel).map((item, index) => ({
 
           ...item,
 
@@ -1323,19 +1323,6 @@ export class EnsoComponent
 
       .attr('fill', '#222222');
 
-    if (plume && statistics.id === 'N12') {
-      // Separar etiquetas cercanas sin mover los umbrales reales.
-      axis.selectAll<SVGGElement, number>('.tick').each(function(value) {
-        if (value === -1.3 || value === -1.1) {
-          const offset = Math.max(0, (14 - Math.abs(y(-1.3) - y(-1.1))) / 2);
-          const dy = value === -1.3 ? offset : -offset;
-          d3.select(this).select('text').attr('transform', `translate(0,${dy})`);
-          d3.select(this).append('line').attr('x1', -5).attr('x2', -8)
-            .attr('y1', 0).attr('y2', dy).attr('stroke', '#555');
-        }
-      });
-    }
-
     axis.selectAll('path, line')
 
       .attr('stroke', '#333333');
@@ -1378,7 +1365,7 @@ export class EnsoComponent
 
     manifest.historicalDates.forEach((date, index) => {
 
-      if (index % 3 === 0) {
+      if (index % (plume ? Math.max(1, Math.ceil(52 * nHistorical / (plotWidth * historicalFraction))) : 3) === 0) {
 
         labels.push({
 
@@ -1436,6 +1423,10 @@ export class EnsoComponent
     // 23. ETIQUETAS HISTORICO Y PRONOSTICO
     // ========================================================
 
+    if (plume) {
+      chart.append('rect').attr('x',0).attr('y',plotHeight+40).attr('width',x(historicalFraction)-3).attr('height',29).attr('rx',5).attr('fill','#cce2f2');
+      chart.append('rect').attr('x',x(historicalFraction)+3).attr('y',plotHeight+40).attr('width',x(forecastFraction)-3).attr('height',29).attr('rx',5).attr('fill','#f9d5e2');
+    }
     chart.append('text')
 
       .attr('x', x(historicalFraction / 2))
@@ -1470,24 +1461,24 @@ export class EnsoComponent
 
       .attr('fill', '#34495e')
 
-      .text(this.multimodelLabel().toUpperCase());
+      .text(plume ? 'PRONÓSTICO DEL ENSAMBLE' : this.multimodelLabel().toUpperCase());
 
 
     if (plume) {
-      const selectedPoints = calculatePlume(data.regions[statistics.id], manifest.forecastDates,
-        new Set(this.selectedModels()));
-      const outside = selectedPoints.some(p => (p.min !== null && p.min < -3) || (p.max !== null && p.max > 6))
-        || (this.showObserved() && statistics.observations.some(p => p.value !== null && (p.value < -3 || p.value > 6)));
-      if (outside) chart.append('text').attr('x', plotWidth - 8).attr('y', 16)
-        .attr('text-anchor', 'end').attr('font-size', 11).attr('fill', '#850d37')
-        .attr('font-weight', 600).text('Valores fuera de escala (−3 a +6 °C)');
+      const counts = plumePoints.filter(p => p.memberCount > 0).map(p => p.memberCount);
+      const total = d3.max(counts) ?? 0;
+      chart.append('text').attr('x',plotWidth-8).attr('y',17).attr('text-anchor','end').attr('font-size',12).attr('font-weight',700).attr('fill','#b00000').text(`Ensemble: ${total}`);
+      chart.append('line').attr('x1',0).attr('x2',plotWidth).attr('y1',y(0)).attr('y2',y(0)).attr('stroke','#c00000').attr('stroke-dasharray','4,3');
       const legend = chart.append('g').attr('transform','translate(10,8)');
-      const entries = [['#064b78','Observado'],['#eddee1','Pmín – Pmáx'],['#dcb7c0','P10 – P90'],['#b87587','P25 – P75'],['#850d37','Promedio multimodelo']];
-      legend.append('rect').attr('width',170).attr('height',94).attr('fill','#fff').attr('fill-opacity',0.92).attr('stroke','#777');
+      const entries = [['#084582','Observado'],['#b00000','Prono. mediana'],['#ce658e','P25–P75'],['#efa4bf','P10–P90'],['#f9d5e2','P5–P95'],['#c00000','Referencia 0 °C']];
+      legend.append('rect').attr('width',164).attr('height',112).attr('rx',4).attr('fill','#fff').attr('stroke','#777');
       entries.forEach(([color,label],i)=>{
         const yy=12+i*18;
-        legend.append('rect').attr('x',8).attr('y',yy-4).attr('width',20).attr('height',i===0||i===4?3:9).attr('fill',color);
-        legend.append('text').attr('x',34).attr('y',yy+3).attr('font-size',11).attr('fill','#222').text(label);
+        if(i<2 || i===5) {
+          legend.append('line').attr('x1',8).attr('x2',31).attr('y1',yy).attr('y2',yy).attr('stroke',color).attr('stroke-width',2).attr('stroke-dasharray',i===5?'4,3':null);
+          if(i<2) legend.append('circle').attr('cx',19).attr('cy',yy).attr('r',3).attr('fill',color);
+        } else legend.append('rect').attr('x',8).attr('y',yy-5).attr('width',23).attr('height',10).attr('fill',color);
+        legend.append('text').attr('x',38).attr('y',yy+4).attr('font-size',11).attr('fill','#222').text(label);
       });
       legend.attr('pointer-events','none');
     }
@@ -1526,10 +1517,10 @@ export class EnsoComponent
     });
     if (plume) {
       calculatePlume(data.regions[statistics.id],manifest.forecastDates,new Set(this.selectedModels())).forEach((p,i)=>{
-        if(p.mean === null) return;
-        hits.push({x:x(forecastPosition(i,manifest)),y:y(p.mean),lines:[
-          'Multimodelo · '+formatEnsoDate(p.date), 'Promedio: '+fmt(p.mean),
-          'Mín – Máx: '+fmt(p.min)+' / '+fmt(p.max),
+        if(p.median === null) return;
+        hits.push({x:x(forecastPosition(i,manifest)),y:y(p.median),lines:[
+          'Multimodelo · '+formatEnsoDate(p.date), 'Mediana: '+fmt(p.median),
+          'P5 – P95: '+fmt(p.p05)+' / '+fmt(p.p95), 'Miembros: '+p.memberCount,
           'P10 – P90: '+fmt(p.p10)+' / '+fmt(p.p90),
           'P25 – P75: '+fmt(p.p25)+' / '+fmt(p.p75)]});
       });
@@ -1843,7 +1834,7 @@ export class EnsoComponent
       }
 
       if (chartView === 'plume') {
-        for (const [color, name] of [['#eddee1','Mín–Máx'],['#dcb7c0','P10–P90'],['#b87587','P25–P75']]) {
+        for (const [color, name] of [['#f9d5e2','P5–P95'],['#efa4bf','P10–P90'],['#ce658e','P25–P75']]) {
           context.fillStyle = color;
           context.fillRect(legendX, legendY - 10, 12, 10);
           context.fillStyle = '#222222';

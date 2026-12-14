@@ -428,9 +428,9 @@
         @if (chartView() === 'plume') {
           <div class="enso-series-legend">
             <h3>BANDAS DE INCERTIDUMBRE</h3>
-            <div class="enso-series-item"><span class="enso-model-color" style="background-color:#eddee1"></span> Mínimo–Máximo</div>
-            <div class="enso-series-item"><span class="enso-model-color" style="background-color:#dcb7c0"></span> P10–P90</div>
-            <div class="enso-series-item"><span class="enso-model-color" style="background-color:#b87587"></span> P25–P75</div>
+            <div class="enso-series-item"><span class="enso-model-color" style="background-color:#f9d5e2"></span> P5–P95</div>
+            <div class="enso-series-item"><span class="enso-model-color" style="background-color:#efa4bf"></span> P10–P90</div>
+            <div class="enso-series-item"><span class="enso-model-color" style="background-color:#ce658e"></span> P25–P75</div>
             <p class="enso-legend-description">Bandas calculadas con los modelos seleccionados, con igual peso por modelo.</p>
             @if (selectedModels().length === 0) {
               <p class="enso-legend-description" role="status">Selecciona al menos un modelo para visualizar las bandas.</p>
@@ -501,7 +501,9 @@
           </p>
 
           <p>
-            @if (multimodelMode() === 'total') {
+            @if (chartView() === 'plume') {
+               Mediana y percentiles de los modelos seleccionados, con igual peso por modelo.
+             } @else if (multimodelMode() === 'total') {
               El promedio incluye todos los modelos disponibles, aunque algunos modelos estén ocultos.
             } @else {
               El promedio incluye únicamente los modelos seleccionados con datos disponibles en cada mes y región.
@@ -577,7 +579,7 @@
         @if (chartView() === 'boxplot') {
           Diagramas de caja: Q1–Q3 · Mediana · Bigotes 1.5 IQR
         } @else {
-          Bandas de incertidumbre: Mín–Máx · P10–P90 · P25–P75
+          Bandas de incertidumbre: P5–P95 · P10–P90 · P25–P75
         }
 
       </div>

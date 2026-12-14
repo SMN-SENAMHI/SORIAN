@@ -932,6 +932,9 @@ export function generateMultimodelCSV(
 
 // Bandas de incertidumbre: cada modelo disponible aporta peso 1/M.
 export interface EnsoPlumePoint extends EnsoMultimodelPoint {
+  p05: number | null;
+  median: number | null;
+  p95: number | null;
   min: number | null;
   p10: number | null;
   p25: number | null;
@@ -954,7 +957,7 @@ export function calculatePlume(
 
     if (!groups.length) return {
       date, mean: null, modelCount: 0, memberCount: 0,
-      min: null, p10: null, p25: null, p75: null, p90: null, max: null
+      p05: null, median: null, p95: null, min: null, p10: null, p25: null, p75: null, p90: null, max: null
     };
 
     // Distribución empírica ponderada: cada miembro pesa 1/(M*n_modelo).
@@ -976,6 +979,7 @@ export function calculatePlume(
       mean: mean(groups.map(values => mean(values)!))!,
       modelCount: groups.length,
       memberCount: weighted.length,
+      p05: quantile(0.05), median: quantile(0.50), p95: quantile(0.95),
       min: weighted[0].value,
       p10: quantile(0.10), p25: quantile(0.25),
       p75: quantile(0.75), p90: quantile(0.90),
@@ -990,14 +994,14 @@ export function generatePlumeCSV(
   statistics: Record<EnsoRegionId, EnsoRegionStatistics>,
   averageMode: 'total' | 'selected'
 ): string {
-  const rows = ['CI,REGION,FECHA,MODELOS_BANDAS,MIEMBROS_BANDAS,MIN,P10,P25,P75,P90,MAX,MME,MODELOS_MME,MIEMBROS_MME,TIPO_MME'];
+  const rows = ['CI,REGION,FECHA,MODELOS_BANDAS,MIEMBROS_BANDAS,P05,P10,P25,P50,P75,P90,P95,MME,MODELOS_MME,MIEMBROS_MME,TIPO_MME'];
   const format = (value: number | null): string => value === null ? '' : value.toFixed(4);
   for (const id of ['N12', 'N34'] as const) {
     const points = calculatePlume(data.regions[id], data.manifest.forecastDates, selectedModels);
     for (const point of points) {
       const average = statistics[id].multimodel.find(item => item.date === point.date);
       rows.push([data.manifest.period, id, point.date, point.modelCount, point.memberCount,
-        ...[point.min, point.p10, point.p25, point.p75, point.p90, point.max, average?.mean ?? null].map(format),
+        ...[point.p05, point.p10, point.p25, point.median, point.p75, point.p90, point.p95, average?.mean ?? null].map(format),
         average?.modelCount ?? 0, average?.memberCount ?? 0, averageMode].join(','));
     }
   }
